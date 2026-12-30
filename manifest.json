@@ -1,0 +1,11 @@
+{
+    "display_name": "Receipt",
+    "loading_order": 300,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "STLoft",
+    "version": "0.1.0",
+    "homePage": "https://github.com/STLoft/Receipt"
+}
