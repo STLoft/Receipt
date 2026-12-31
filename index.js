@@ -202,7 +202,7 @@ function facts(message, calls, cost) {
         cached: `${num(sum.cached)} · ${sum.rate}%`,
         totalName: cost?.converted ? '환산 합계' : '합계',
         total: `${num(sum.total)} tok`,
-        cacheOff: 0, flexOff: 0, saved: 0,
+        cacheOff: 0, flexOff: 0, saved: 0, extra: 0,
     };
     if (!cost) return all;
     const { round, show, fix } = money(cost);
@@ -216,7 +216,7 @@ function facts(message, calls, cost) {
         total: show(paid), list: show(list), input: show(fix(list - output)), output: show(output),
         write: write !== 0 && `${write > 0 ? '+' : '−'}${show(Math.abs(write))}`,
         cacheOff: Math.max(0, fix(list + write - afterCache)), flexOff: Math.max(0, fix(afterCache - paid)),
-        saved: Math.max(0, fix(list - paid)), show,
+        saved: Math.max(0, fix(list - paid)), extra: Math.max(0, fix(paid - list)), show,
     });
 }
 
@@ -237,15 +237,20 @@ function footer(cost) {
     return el('div', 'foot dim small', ...lines);
 }
 
+/** Tokens beside the name and the list price at the right. Without a price the tokens take the right column. */
+const item = (f, name, tokens, price) => row(f.cost ? el('span', '', name, ' ', el('span', 'dim', num(tokens))) : name, f.cost ? price : num(tokens));
+/** A part of the line above. It has no price of its own, so its count never sits in the price column. */
+const part = (f, name, count) => (f.cost ? row(`${name} ${count}`, '', 'sub') : row(name, count, 'sub'));
+
 /** 기본 */
 function billPaper(message, f) {
     return el('div', 'paper bill', el('div', 'title', '메시지 영수증'), f.date && el('div', 'center dim small', f.date), line(),
-        row('입력', num(f.sum.input)),
-        f.sum.cached > 0 && row('캐시', f.cached, 'sub'),
+        item(f, '입력', f.sum.input, f.input),
+        f.sum.cached > 0 && part(f, '캐시', f.cached),
         f.untold && row('캐시', UNTOLD, 'sub'),
-        f.sum.write > 0 && row('캐시 저장', num(f.sum.write), 'sub'),
-        row('출력', num(f.sum.output)),
-        f.sum.thinking > 0 && row('추론', num(f.sum.thinking), 'sub'),
+        f.sum.write > 0 && part(f, '캐시 저장', num(f.sum.write)),
+        item(f, '출력', f.sum.output, f.output),
+        f.sum.thinking > 0 && part(f, '추론', num(f.sum.thinking)),
         (f.cacheOff > 0 || f.flexOff > 0 || f.write) && el('div', '', line(),
             row('정가', f.list),
             f.write && row('캐시 저장 비용', f.write),
@@ -259,15 +264,12 @@ function billPaper(message, f) {
 
 /** 쿠폰 */
 function couponPaper(message, f) {
-    const priced = !!f.cost;
-    const item = (name, tokens, price) => row(priced ? el('span', '', name, ' ', el('span', 'dim', num(tokens))) : name, priced ? price : num(tokens));
     const coupon = (name, value) => row(el('span', '', icon('ticket'), ' ', name), value, 'acc');
     return el('div', 'paper coupon', el('div', 'title', '메시지 영수증'),
         el('div', 'center dim small', joined(message.name, f.day)), line(),
-        item('대화 읽기', f.sum.input, f.input),
-        item('답변 쓰기', f.sum.output, f.output),
-        // The right column holds prices, so the count stays next to its name.
-        f.sum.thinking > 0 && (priced ? row(`추론 ${num(f.sum.thinking)}`, '', 'sub') : row('추론', num(f.sum.thinking), 'sub')),
+        item(f, '대화 읽기', f.sum.input, f.input),
+        item(f, '답변 쓰기', f.sum.output, f.output),
+        f.sum.thinking > 0 && part(f, '추론', num(f.sum.thinking)),
         f.write && row('캐시 저장 비용', f.write),
         f.sum.cached > 0 && coupon(`캐시 쿠폰 ${f.sum.rate}%`, f.cacheOff > 0 ? `−${f.show(f.cacheOff)}` : num(f.sum.cached)),
         f.untold && row('캐시', UNTOLD, 'dim'),
@@ -288,14 +290,19 @@ function ticketPaper(message, f) {
         const piece = el('i', color);
         piece.style.flex = String(value);
         bar.append(piece);
-        parts.append(el('div', '', el('div', 'small', el('i', `key ${color}`), name), num(value)));
+        // The output has its own line below the bar.
+        if (color !== 'c3') parts.append(el('div', '', el('div', 'small', el('i', `key ${color}`), name), num(value)));
     }
     const tag = f.doubt?.short || f.tier;
     return el('div', 'paper ticket',
         el('div', 'stub', el('div', 'total', el('span', 'dim small', joined('메시지 영수증', f.day)), tag && el('span', 'pill', tag)),
             el('div', 'big', f.total),
             f.saved > 0 && el('div', 'acc small', `정가 ${f.list}에서 ${f.show(f.saved)} 절약`)),
-        el('div', 'stub', bar, parts, f.sum.thinking > 0 && row('출력 중 추론', num(f.sum.thinking), 'dim small'), f.untold && row('캐시', UNTOLD, 'dim small'), line(),
+        el('div', 'stub', bar, parts, f.untold && row('캐시', UNTOLD, 'dim small'), line(),
+            item(f, el('span', '', el('i', 'key both'), '입력'), f.sum.input, f.input),
+            item(f, el('span', '', el('i', 'key c3'), '출력'), f.sum.output, f.output),
+            f.sum.thinking > 0 && part(f, '추론', num(f.sum.thinking)),
+            f.extra > 0 && row('캐시 저장 비용', `+${f.show(f.extra)}`), line(),
             row(f.model, joined(f.took, f.length), 'dim small'), footer(f.cost)));
 }
 
@@ -305,13 +312,14 @@ function diaryPaper(message, f) {
     return el('div', 'paper diary', el('div', 'tape'),
         el('div', 'total top', el('b', 'model', f.model), tag && el('span', 'pill', tag)),
         el('div', 'dim small keep', joined(f.day, f.took, f.length)), line(),
-        row('입력', num(f.sum.input)),
-        f.sum.cached > 0 && row('캐시', f.cached, 'acc'),
-        f.untold && row('캐시', UNTOLD, 'dim'),
-        f.sum.write > 0 && row('캐시 저장', num(f.sum.write)),
-        row('출력', num(f.sum.output)),
-        f.sum.thinking > 0 && row('추론', num(f.sum.thinking), 'sub'),
-        f.saved > 0 && row('아낀 금액', f.show(f.saved), 'acc'),
+        item(f, '입력', f.sum.input, f.input),
+        f.sum.cached > 0 && part(f, '캐시', f.cached),
+        f.untold && row('캐시', UNTOLD, 'sub'),
+        f.sum.write > 0 && part(f, '캐시 저장', num(f.sum.write)),
+        item(f, '출력', f.sum.output, f.output),
+        f.sum.thinking > 0 && part(f, '추론', num(f.sum.thinking)),
+        f.saved > 0 && row('아낀 금액', `−${f.show(f.saved)}`, 'acc'),
+        f.extra > 0 && row('캐시 저장 비용', `+${f.show(f.extra)}`),
         el('div', 'total sum', f.totalName, el('div', 'big', f.total)), footer(f.cost));
 }
 
