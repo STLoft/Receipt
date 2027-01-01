@@ -110,6 +110,8 @@ export function readUsage(chunks, cacheApart = false) {
     const told = first(claudeRead, details.cached_tokens, raw.prompt_cache_hit_tokens);
     const cached = told ?? 0;
     const write = first(claudeWrite, details.cache_write_tokens) ?? 0;
+    // Claude's 1-hour cache costs more to write than the 5-minute one.
+    const write1h = Math.min(write, first(count(raw.cache_creation?.ephemeral_1h_input_tokens), details.cache_write_1h_tokens) ?? 0);
     // Claude reports cached tokens apart from input_tokens; OpenAI-style counts include them.
     const separate = cacheApart || count(raw.prompt_tokens) === null && (claudeRead !== null || claudeWrite !== null);
     const input = separate || cached + write > plain ? plain + cached + write : plain;
@@ -121,7 +123,7 @@ export function readUsage(chunks, cacheApart = false) {
         thinking = Math.max(thinking, hidden);
     }
     // Some servers never mention the cache, which is not the same as a miss.
-    return { input, cached, write, output, thinking, tier: readTier(tier), ...(told === null || told === undefined ? { cacheUntold: true } : {}) };
+    return { input, cached, write, ...(write1h > 0 && { write1h }), output, thinking, tier: readTier(tier), ...(told === null || told === undefined ? { cacheUntold: true } : {}) };
 }
 
 /** Splits an SSE or JSON body into parsed chunks. */
@@ -234,6 +236,7 @@ export function findPrice(call, custom = []) {
     const cached = isFlexCall(call) && row.noFlexCache ? base.input : base.cached;
     return {
         input: base.input * region, cached: cached * region, write: (base.write ?? base.input) * region, output: base.output * region,
+        ...(row.vendor === 'anthropic' && { write1h: base.input * 2 * region }),
         ...(VENDOR[call.api] !== row.vendor && { converted: true }),
     };
 }
@@ -248,7 +251,8 @@ export function costOf(calls, custom) {
         const tier = isFlexCall(call) ? 0.5 : 1;
         const input = call.input * price.input / 1e6;
         const output = call.output * price.output / 1e6;
-        const write = call.write * (price.write - price.input) / 1e6;
+        const hour = price.write1h ? call.write1h || 0 : 0;
+        const write = ((call.write - hour) * (price.write - price.input) + hour * ((price.write1h ?? 0) - price.input)) / 1e6;
         const saved = call.cached * (price.input - price.cached) / 1e6;
         sum.input += input;
         sum.output += output;

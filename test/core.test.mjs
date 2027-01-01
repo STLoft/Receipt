@@ -188,3 +188,12 @@ test('A server that never mentions the cache is told apart from a miss', () => {
     assert.equal(usage({ prompt_tokens_details: { cached_tokens: 60 } }), undefined);
     assert.equal(readUsage([{ usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1 } }]).cacheUntold, undefined);
 });
+
+test('A 1-hour Claude cache write costs twice the input', () => {
+    const write = details => {
+        const usage = readUsage([{ usage: { prompt_tokens: 1e6, completion_tokens: 0, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 1e6, ...details } } }]);
+        return costOf([{ api: 'custom', model: 'claude-opus-5-5-low', ...usage }]).paid;
+    };
+    near(write({}), 5);
+    near(write({ cache_write_1h_tokens: 1e6 }), 8);
+});
