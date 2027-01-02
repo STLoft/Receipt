@@ -1,7 +1,7 @@
 import { cacheIsApart, callsOf, chatTotal, costOf, findPrice, isFlexGuess, palette, parseChunks, readSource, readUsage, tierName, tierText, time, toPlainReply, totals } from './core.mjs';
 import { CHECKED } from './prices.mjs';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.3';
 const KEY = 'receipt';
 const ROUTE = '/api/backends/chat-completions/generate';
 // Answered by the fetch wrapper itself; harmless if the wrapper is not in place.
@@ -739,12 +739,22 @@ function start() {
     new MutationObserver(changes => {
         if (settings().view === 'coin' && changes.some(change => change.target.matches?.(HOSTS))) draw();
     }).observe(document.querySelector('#chat'), { childList: true, subtree: true });
-    new MutationObserver(() => { if (settings().view === 'coin') draw(); })
-        .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    let bodyClass = document.body.className;
+    new MutationObserver(() => {
+        if (bodyClass === (bodyClass = document.body.className)) return;
+        if (settings().view === 'coin') draw();
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     for (const name of ['pointerdown', 'click', 'keydown']) addEventListener(name, onCoinEvent, true);
     // Waits a moment so that the new theme's CSS is in place, and orders may have changed with it.
-    new MutationObserver(() => { paintTimer ||= setTimeout(restyle, 400); })
-        .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    // Only the variables count as the theme. When a phone keyboard opens or closes, SillyTavern and other extensions also write
+    // the page height and a passing position here, and paint() writes its colors: looking for every icon's place again for those takes seconds on a phone.
+    const themeOf = () => (document.documentElement.getAttribute('style') || '').split(';').map(part => part.trim())
+        .filter(part => part.startsWith('--') && !/^--(?:rcpt-|[\w-]*(?:height|viewport|keyboard))/i.test(part)).join(';');
+    let theme = themeOf();
+    new MutationObserver(() => {
+        if (theme === (theme = themeOf())) return;
+        paintTimer ||= setTimeout(restyle, 400);
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     addEventListener('resize', () => { if (settings().view === 'coin') draw(); });
     buildSettings();
     paint();
